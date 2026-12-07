@@ -104,14 +104,20 @@ class H(BaseHTTPRequestHandler):
         parts = u.path.split("/", 2)
         svc, rest = parts[1], "/" + (parts[2] if len(parts) > 2 else "")
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if svc == "qbittorrent":
+        if svc in ("qbittorrent", "qbittorrent5"):
+            # "qbittorrent" logs in like 4.x: 200 "Ok."/"Fails.", cookie SID.
+            # "qbittorrent5" logs in like 5.x: 204 empty/401, cookie QBT_SID_<port>.
+            v5 = svc == "qbittorrent5"
+            cookie = f"QBT_SID_{self.server.server_port}=abc" if v5 else "SID=abc"
             if rest == "/api/v2/auth/login":
                 f = {k: v[0] for k, v in parse_qs(body).items()}
                 if f.get("username") == "admin" and f.get("password") == "pw":
-                    return self.reply(200, "Ok.", headers={"Set-Cookie": "SID=abc; HttpOnly; path=/"})
-                return self.reply(200, "Fails.")
-            if "SID=abc" not in (self.headers.get("Cookie") or ""):
+                    return self.reply(204 if v5 else 200, None if v5 else "Ok.",
+                                      headers={"Set-Cookie": cookie + "; HttpOnly; path=/"})
+                return self.reply(401, "Unauthorized") if v5 else self.reply(200, "Fails.")
+            if cookie not in (self.headers.get("Cookie") or ""):
                 return self.reply(403, "Forbidden")
+            svc = "qbittorrent"
         elif svc in KEYS:
             auth = self.headers.get("X-Api-Key") or self.headers.get("Authorization") or self.headers.get("X-Plex-Token") or ""
             if KEYS[svc] not in auth:

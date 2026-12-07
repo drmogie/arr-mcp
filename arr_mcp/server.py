@@ -319,10 +319,13 @@ def _qbit_login(base: str) -> str | None:
     body = res["raw"].decode("utf-8", "replace").strip()
     if res["status"] == 403:
         return "qBittorrent banned this address for too many failed logins. Wait, then try again."
-    if res["status"] != 200 or body.lower().startswith("fails"):
+    # qBittorrent 4.x answers 200 "Ok."/"Fails."; 5.x answers 204 (empty) or 401.
+    if res["status"] not in (200, 204) or body.lower().startswith("fails"):
         return "qBittorrent refused the user name or password."
     for c in res["headers"].get_all("Set-Cookie") or []:
-        if c.startswith("SID="):
+        # 4.x names the cookie SID; 5.x uses QBT_SID_<port>.
+        name = c.split("=", 1)[0].strip()
+        if name == "SID" or name.startswith("QBT_SID"):
             _qbit_cookie[base] = c.split(";", 1)[0]
             return None
     return "qBittorrent logged in but sent no session cookie."

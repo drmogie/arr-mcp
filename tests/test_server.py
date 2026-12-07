@@ -190,6 +190,18 @@ async def main():
                 out = await call(s, "arr_add", {"service": "sonarr", "external_id": 111, "confirm": True})
                 last = log()[-1]
                 ok &= check("add show uses single defaults", "added" in out and json.loads(last["body"])["rootFolderPath"] == "/tv", out)
+
+        # qBittorrent 5.x answers login with 204 and a QBT_SID_<port> cookie, and 401 when it fails
+        for password, want, label in [("pw", "v5.0.0", "qbit 5.x login"),
+                                      ("wrong", "refused", "qbit 5.x wrong password")]:
+            env5 = {**os.environ, "PYTHONPATH": str(ROOT), "ARR_QBITTORRENT_URL": f"{BASE}/qbittorrent5",
+                    "ARR_QBITTORRENT_USER": "admin", "ARR_QBITTORRENT_PASS": password}
+            params5 = StdioServerParameters(command=sys.executable, args=["-m", "arr_mcp"], env=env5)
+            async with stdio_client(params5) as (r, w):
+                async with ClientSession(r, w) as s:
+                    await s.initialize()
+                    out = await call(s, "arr_call", {"service": "qbittorrent", "path": "/app/version"})
+                    ok &= check(label, want in out, out)
     finally:
         mock.terminate()
     print("\nALL PASSED" if ok else "\nSOME FAILED")
